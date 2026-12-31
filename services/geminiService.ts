@@ -1,7 +1,11 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { TransactionExtractionResult, Category, ChatMessage, Transaction } from "../types";
 
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+function createAIClient() {
+  const apiKey = typeof window !== 'undefined' ? localStorage.getItem('spendwise.geminiApiKey') : null;
+  if (!apiKey) throw new Error('Add your Gemini API key in AI settings to use the AI assistant.');
+  return new GoogleGenAI({ apiKey });
+}
 
 const getSystemInstruction = (currencySymbol: string) => `
 You are an intelligent financial assistant.
@@ -37,6 +41,7 @@ export const parseUserMessage = async (
   initialBalance: number = 0
 ): Promise<TransactionExtractionResult> => {
   try {
+    const ai = createAIClient();
     // Format history for context
     const historyContext = history.slice(-5).map(msg => 
       `${msg.role === 'user' ? 'User' : 'Assistant'}: ${msg.content}`
@@ -106,13 +111,29 @@ export const parseUserMessage = async (
     }
     
     const result = JSON.parse(text) as TransactionExtractionResult;
-    return result;
+    if (!result || typeof result.isTransaction !== 'boolean' || typeof result.conversationalResponse !== 'string') {
+      throw new Error('The AI returned an invalid response. Please try again.');
+    }
+
+    const allowedCategories = new Set(Object.values(Category));
+    const validTransactions = Array.isArray(result.transactions) ? result.transactions.filter(item => {
+      if (!item || typeof item !== 'object') return false;
+      const amountIsValid = Number.isFinite(item.amount) && item.amount > 0;
+      const typeIsValid = item.type === 'income' || item.type === 'expense';
+      const categoryIsValid = allowedCategories.has(item.category as Category);
+      const dateIsValid = typeof item.date === 'string' && !Number.isNaN(Date.parse(item.date));
+      const descriptionIsValid = typeof item.description === 'string' && item.description.trim().length > 0;
+      return amountIsValid && typeIsValid && categoryIsValid && dateIsValid && descriptionIsValid;
+    }) : [];
+
+    if (result.isTransaction && validTransactions.length === 0) {
+      throw new Error('I could not extract a valid transaction. Please include a clear amount and description.');
+    }
+
+    return { ...result, transactions: validTransactions };
 
   } catch (error) {
     console.error("Error parsing message with Gemini:", error);
-    return {
-      isTransaction: false,
-      conversationalResponse: "I'm having trouble connecting to my brain right now. Please try again."
-    };
+    throw error instanceof Error ? error : new Error('The AI request failed. Please try again.');
   }
 };

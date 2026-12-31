@@ -13,6 +13,8 @@ interface DashboardProps {
   currency: CurrencyConfig;
   initialBalance: number;
   onUpdateInitialBalance: (newBalance: number) => void;
+  monthlyBudget: number;
+  onUpdateMonthlyBudget: (newBudget: number) => void;
 }
 
 const COLORS = ['#6366f1', '#ec4899', '#8b5cf6', '#14b8a6', '#f59e0b', '#ef4444', '#3b82f6', '#64748b'];
@@ -23,11 +25,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
   setFilter, 
   currency,
   initialBalance,
-  onUpdateInitialBalance
+  onUpdateInitialBalance,
+  monthlyBudget,
+  onUpdateMonthlyBudget
 }) => {
   
   const [isEditingIncome, setIsEditingIncome] = useState(false);
   const [editIncomeValue, setEditIncomeValue] = useState('');
+  const [budgetInput, setBudgetInput] = useState(monthlyBudget ? String(monthlyBudget) : '');
   const editInputRef = useRef<HTMLInputElement>(null);
 
   const filteredTransactions = useMemo(() => {
@@ -76,6 +81,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
       editInputRef.current.focus();
     }
   }, [isEditingIncome]);
+
+  const monthSpent = useMemo(() => {
+    const now = new Date();
+    return transactions.filter(t => t.type === 'expense' && new Date(t.date).getMonth() === now.getMonth() && new Date(t.date).getFullYear() === now.getFullYear()).reduce((sum, t) => sum + t.amount, 0);
+  }, [transactions]);
 
   const formatMoney = (amount: number) => {
     return new Intl.NumberFormat(currency.locale, { style: 'currency', currency: currency.code }).format(amount);
@@ -210,6 +220,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </h3>
         </div>
       </div>
+
+      {/* Monthly Budget */}
+      <section className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div><h3 className="text-lg font-semibold text-slate-800">Monthly spending limit</h3><p className="text-sm text-slate-500">Track this month's expenses against your budget.</p></div>
+          <div className="flex items-center gap-2"><input aria-label="Monthly spending limit" type="number" min="0" value={budgetInput} onChange={e => setBudgetInput(e.target.value)} placeholder="Set budget" className="w-36 px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"/><button onClick={() => { const value = Number(budgetInput); if (Number.isFinite(value) && value >= 0) onUpdateMonthlyBudget(value); }} className="px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700">Save</button></div>
+        </div>
+        {monthlyBudget > 0 ? <div className="mt-5 space-y-2"><div className="flex justify-between text-sm"><span className="font-semibold text-slate-700">{formatMoney(monthSpent)} spent</span><span className="text-slate-500">{formatMoney(monthlyBudget)} budget</span></div><div className="h-3 rounded-full bg-slate-100 overflow-hidden"><div className={"h-full rounded-full " + (monthSpent > monthlyBudget ? 'bg-rose-500' : 'bg-indigo-600')} style={{width: Math.min(100, (monthSpent / monthlyBudget) * 100) + '%'}} /></div><p className={monthSpent > monthlyBudget ? 'text-xs text-rose-600' : 'text-xs text-slate-500'}>{monthSpent > monthlyBudget ? 'Over budget by ' + formatMoney(monthSpent - monthlyBudget) : formatMoney(monthlyBudget - monthSpent) + ' remaining this month'}</p></div> : <p className="mt-3 text-xs text-slate-400">Set a monthly limit to start tracking your spending.</p>}
+      </section>
 
       {/* Charts Area */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

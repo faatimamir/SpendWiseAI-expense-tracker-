@@ -4,7 +4,7 @@ import { ChatBot } from './components/ChatBot';
 import { ExpenseList } from './components/ExpenseList';
 import { Transaction, ChatMessage, FilterType, Category, CurrencyConfig } from './types';
 import { parseUserMessage } from './services/geminiService';
-import { LayoutDashboard, List, Menu, X, Coins, Settings, ArrowRight } from 'lucide-react';
+import { LayoutDashboard, List, Menu, X, Coins, Settings, ArrowRight, Download, KeyRound } from 'lucide-react';
 
 const SUPPORTED_CURRENCIES: CurrencyConfig[] = [
   { code: 'PKR', symbol: 'Rs', locale: 'en-PK', name: 'Pakistani Rupee' },
@@ -19,19 +19,51 @@ const SUPPORTED_CURRENCIES: CurrencyConfig[] = [
   { code: 'AED', symbol: 'AED', locale: 'en-AE', name: 'UAE Dirham' },
 ];
 
+function readStored<T>(key: string, fallback: T): T {
+  try { const value = localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback; }
+  catch { return fallback; }
+}
+
 const App: React.FC = () => {
   // --- State ---
-  const [currency, setCurrency] = useState<CurrencyConfig | null>(null);
-  const [initialBalance, setInitialBalance] = useState<number>(0);
+  const [currency, setCurrency] = useState<CurrencyConfig | null>(() => readStored('spendwise.currency', null));
+  const [initialBalance, setInitialBalance] = useState<number>(() => readStored('spendwise.initialBalance', 0));
+  const [monthlyBudget, setMonthlyBudget] = useState<number>(() => readStored('spendwise.monthlyBudget', 0));
+  const [showApiKeySettings, setShowApiKeySettings] = useState(false);
+  const [apiKeyInput, setApiKeyInput] = useState(() => localStorage.getItem('spendwise.geminiApiKey') ?? '');
   const [showOnboardingIncome, setShowOnboardingIncome] = useState(false); // For the optional step
   const [tempIncomeInput, setTempIncomeInput] = useState(''); // Temp input for onboarding
 
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>(() => readStored('spendwise.transactions', []));
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => readStored('spendwise.chatMessages', []));
   const [filter, setFilter] = useState<FilterType>('all');
   const [isProcessing, setIsProcessing] = useState(false);
   const [isMobileChatOpen, setIsMobileChatOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'dashboard' | 'list'>('dashboard');
+
+  React.useEffect(() => { localStorage.setItem('spendwise.currency', JSON.stringify(currency)); }, [currency]);
+  React.useEffect(() => { localStorage.setItem('spendwise.initialBalance', JSON.stringify(initialBalance)); }, [initialBalance]);
+  React.useEffect(() => { localStorage.setItem('spendwise.monthlyBudget', JSON.stringify(monthlyBudget)); }, [monthlyBudget]);
+  React.useEffect(() => { localStorage.setItem('spendwise.transactions', JSON.stringify(transactions)); }, [transactions]);
+  React.useEffect(() => { localStorage.setItem('spendwise.chatMessages', JSON.stringify(chatMessages)); }, [chatMessages]);
+
+  const handleExportCsv = () => {
+    const header = ['Date', 'Type', 'Category', 'Description', 'Amount', 'Currency'];
+    const rows = transactions.map(t => [t.date, t.type, t.category, t.description, t.amount, currency?.code ?? '']);
+    const csv = [header, ...rows].map(row => row.map(value => '"' + String(value ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a'); link.href = url;
+    link.download = 'spendwise-transactions-' + new Date().toISOString().slice(0, 10) + '.csv';
+    link.click(); URL.revokeObjectURL(url);
+  };
+
+  const handleSaveApiKey = () => {
+    const key = apiKeyInput.trim();
+    if (key) localStorage.setItem('spendwise.geminiApiKey', key);
+    else localStorage.removeItem('spendwise.geminiApiKey');
+    setApiKeyInput(key); setShowApiKeySettings(false);
+  };
 
   // --- Handlers ---
 
@@ -51,6 +83,7 @@ const App: React.FC = () => {
     setIsProcessing(true);
 
     // 2. Call AI with currency context, history, transactions AND initial balance
+    try {
     const result = await parseUserMessage(text, currency.symbol, chatMessages, transactions, initialBalance);
 
     // 3. Process Result
@@ -75,7 +108,10 @@ const App: React.FC = () => {
       timestamp: Date.now()
     };
     setChatMessages(prev => [...prev, botMsg]);
-    setIsProcessing(false);
+    } catch (error) {
+      const botMsg: ChatMessage = { id: Date.now() + '-error', role: 'assistant', content: error instanceof Error ? error.message : 'Something went wrong. Please try again.', timestamp: Date.now() };
+      setChatMessages(prev => [...prev, botMsg]);
+    } finally { setIsProcessing(false); }
   }, [currency, chatMessages, transactions, initialBalance]);
 
   const handleDeleteTransaction = (id: string) => {
@@ -212,6 +248,7 @@ const App: React.FC = () => {
            SpendWise
         </div>
         <div className="flex items-center gap-2">
+           <button onClick={() => setShowApiKeySettings(true)} className="p-2 text-slate-400 hover:text-indigo-600" aria-label="AI settings"><KeyRound size={18} /></button>
            <button onClick={handleChangeCurrency} className="p-2 text-slate-400 hover:text-indigo-600">
               <Settings size={20} />
            </button>
@@ -238,6 +275,8 @@ const App: React.FC = () => {
                   <div className="text-xs font-medium px-3 py-1 bg-indigo-50 text-indigo-600 rounded-full">
                     {currency.code} ({currency.symbol})
                   </div>
+                  <button onClick={handleExportCsv} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors" title="Export transactions as CSV"><Download size={17} /> Export</button>
+                  <button onClick={() => setShowApiKeySettings(true)} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors" title="Configure your Gemini API key"><KeyRound size={17} /> AI settings</button>
                   <button 
                     onClick={handleChangeCurrency}
                     className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
@@ -273,6 +312,8 @@ const App: React.FC = () => {
                   currency={currency}
                   initialBalance={initialBalance}
                   onUpdateInitialBalance={setInitialBalance}
+                  monthlyBudget={monthlyBudget}
+                  onUpdateMonthlyBudget={setMonthlyBudget}
                />
             </div>
 
@@ -285,6 +326,8 @@ const App: React.FC = () => {
             </div>
         </div>
       </main>
+
+      {showApiKeySettings && <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="api-key-title"><div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 space-y-4"><div className="flex items-center justify-between"><h2 id="api-key-title" className="text-lg font-semibold text-slate-800">AI settings</h2><button onClick={() => setShowApiKeySettings(false)} className="p-2 text-slate-400" aria-label="Close settings"><X size={18}/></button></div><p className="text-sm text-slate-500">Add your own Gemini API key. It stays in this browser's local storage and is sent directly to Google's Gemini API, not to a SpendWise server.</p><input type="password" value={apiKeyInput} onChange={e => setApiKeyInput(e.target.value)} placeholder="Gemini API key" autoComplete="off" className="w-full px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"/><div className="flex justify-end gap-2"><button onClick={() => { setApiKeyInput(''); localStorage.removeItem('spendwise.geminiApiKey'); setShowApiKeySettings(false); }} className="px-4 py-2 text-sm text-rose-600 rounded-lg">Remove key</button><button onClick={handleSaveApiKey} className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg">Save key</button></div><p className="text-xs text-slate-400">Get a key from Google AI Studio. Treat it like a password and use a trusted device.</p></div></div>}
 
       {/* Chat Sidebar */}
       <aside className={`
