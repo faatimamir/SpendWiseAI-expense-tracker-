@@ -15,6 +15,7 @@ SpendWise is an intelligent, AI-powered financial tracking application designed 
 *   **Time Filtering**: Toggle between Weekly, Monthly, and All-time views.
 *   **Persistent Workspace**: Transactions, settings, and chat history are saved in the current browser using local storage.
 *   **CSV Export**: Download transaction records for spreadsheet analysis.
+*   **Monthly Budget**: Set a spending limit and see the amount spent, remaining balance, or over-budget status.
 *   **Income Management**: Easily set or edit your initial balance/income directly from the dashboard.
 
 ### 🌍 Multi-Currency Support
