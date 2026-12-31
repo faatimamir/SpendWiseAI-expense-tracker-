@@ -1,7 +1,11 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { TransactionExtractionResult, Category, ChatMessage, Transaction } from "../types";
 
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+function createAIClient() {
+  const apiKey = typeof window !== 'undefined' ? localStorage.getItem('spendwise.geminiApiKey') : null;
+  if (!apiKey) throw new Error('Add your Gemini API key in AI settings to use the AI assistant.');
+  return new GoogleGenAI({ apiKey });
+}
 
 const getSystemInstruction = (currencySymbol: string) => `
 You are an intelligent financial assistant.
@@ -37,6 +41,7 @@ export const parseUserMessage = async (
   initialBalance: number = 0
 ): Promise<TransactionExtractionResult> => {
   try {
+    const ai = createAIClient();
     // Format history for context
     const historyContext = history.slice(-5).map(msg => 
       `${msg.role === 'user' ? 'User' : 'Assistant'}: ${msg.content}`
@@ -110,9 +115,6 @@ export const parseUserMessage = async (
 
   } catch (error) {
     console.error("Error parsing message with Gemini:", error);
-    return {
-      isTransaction: false,
-      conversationalResponse: "I'm having trouble connecting to my brain right now. Please try again."
-    };
+    throw error instanceof Error ? error : new Error('The AI request failed. Please try again.');
   }
 };
