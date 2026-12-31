@@ -248,6 +248,7 @@ const App: React.FC = () => {
            SpendWise
         </div>
         <div className="flex items-center gap-2">
+           <button onClick={() => setShowApiKeySettings(true)} className="p-2 text-slate-400 hover:text-indigo-600" aria-label="AI settings"><KeyRound size={18} /></button>
            <button onClick={handleChangeCurrency} className="p-2 text-slate-400 hover:text-indigo-600">
               <Settings size={20} />
            </button>
