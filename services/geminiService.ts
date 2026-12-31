@@ -117,6 +117,7 @@ export const parseUserMessage = async (
 
     const allowedCategories = new Set(Object.values(Category));
     const validTransactions = Array.isArray(result.transactions) ? result.transactions.filter(item => {
+      if (!item || typeof item !== 'object') return false;
       const amountIsValid = Number.isFinite(item.amount) && item.amount > 0;
       const typeIsValid = item.type === 'income' || item.type === 'expense';
       const categoryIsValid = allowedCategories.has(item.category as Category);
