@@ -111,7 +111,25 @@ export const parseUserMessage = async (
     }
     
     const result = JSON.parse(text) as TransactionExtractionResult;
-    return result;
+    if (!result || typeof result.isTransaction !== 'boolean' || typeof result.conversationalResponse !== 'string') {
+      throw new Error('The AI returned an invalid response. Please try again.');
+    }
+
+    const allowedCategories = new Set(Object.values(Category));
+    const validTransactions = Array.isArray(result.transactions) ? result.transactions.filter(item => {
+      const amountIsValid = Number.isFinite(item.amount) && item.amount > 0;
+      const typeIsValid = item.type === 'income' || item.type === 'expense';
+      const categoryIsValid = allowedCategories.has(item.category as Category);
+      const dateIsValid = typeof item.date === 'string' && !Number.isNaN(Date.parse(item.date));
+      const descriptionIsValid = typeof item.description === 'string' && item.description.trim().length > 0;
+      return amountIsValid && typeIsValid && categoryIsValid && dateIsValid && descriptionIsValid;
+    }) : [];
+
+    if (result.isTransaction && validTransactions.length === 0) {
+      throw new Error('I could not extract a valid transaction. Please include a clear amount and description.');
+    }
+
+    return { ...result, transactions: validTransactions };
 
   } catch (error) {
     console.error("Error parsing message with Gemini:", error);
